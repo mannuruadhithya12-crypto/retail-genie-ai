@@ -1,4 +1,4 @@
-import React, { useRef, useState, useEffect, Suspense } from 'react';
+import React, { useRef, useState, useEffect } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
@@ -49,21 +49,20 @@ function ImageModel({ url }: { url: string }) {
 export function ClothingRenderer({ garment, poseResults }: ClothingRendererProps) {
   const meshRef = useRef<THREE.Group>(null);
   const physicsEngine = useRef(new ClothPhysicsEngine());
+
+  // Pre-allocate objects to avoid garbage collection pressure in the useFrame loop
   const previousCenter = useRef(new THREE.Vector3());
+  const targetPos = useRef(new THREE.Vector3());
+  const movementDelta = useRef(new THREE.Vector3());
+  const offsetVector = useRef(new THREE.Vector3());
 
   useFrame((state, delta) => {
     if (!poseResults || !poseResults.poseLandmarks || !meshRef.current) return;
 
     const landmarks = poseResults.poseLandmarks;
     
-    // Points 11: left shoulder, 12: right shoulder
-    // Points 23: left hip, 24: right hip
-    // Points 25: left knee, 26: right knee
-
-    let centerX = 0, centerY = 0, centerZ = 0;
     let targetAngle = 0;
     let baseScale = 1;
-
     let canTrack = false;
 
     if (garment.attachmentType === 'upper_body') {
@@ -74,10 +73,13 @@ export function ClothingRenderer({ garment, poseResults }: ClothingRendererProps
 
       if (leftShoulder.visibility! > 0.5 && rightShoulder.visibility! > 0.5 && leftHip.visibility! > 0.5 && rightHip.visibility! > 0.5) {
         canTrack = true;
-        // Torso center
-        centerX = (leftShoulder.x + rightShoulder.x + leftHip.x + rightHip.x) / 4;
-        centerY = (leftShoulder.y + rightShoulder.y + leftHip.y + rightHip.y) / 4;
-        centerZ = (leftShoulder.z + rightShoulder.z + leftHip.z + rightHip.z) / 4;
+
+        // Torso center for initial targetPos
+        targetPos.current.set(
+          ((leftShoulder.x + rightShoulder.x + leftHip.x + rightHip.x) / 4 - 0.5) * 5,
+          -((leftShoulder.y + rightShoulder.y + leftHip.y + rightHip.y) / 4 - 0.5) * 5,
+          -((leftShoulder.z + rightShoulder.z + leftHip.z + rightHip.z) / 4) * 5
+        );
 
         targetAngle = Math.atan2(rightShoulder.y - leftShoulder.y, rightShoulder.x - leftShoulder.x);
         
@@ -89,6 +91,13 @@ export function ClothingRenderer({ garment, poseResults }: ClothingRendererProps
         
         // Base scale derived from shoulder width and torso height
         baseScale = (shoulderWidth * 6 + torsoDy * 3);
+
+        // Refined Torso center anchoring
+        targetPos.current.set(
+          ((leftShoulder.x + rightShoulder.x) / 2 - 0.5) * 5,
+          -((leftShoulder.y + rightShoulder.y + leftHip.y + rightHip.y) / 4 - 0.5) * 5,
+          -((leftShoulder.z + rightShoulder.z) / 2) * 5
+        );
       }
     } else if (garment.attachmentType === 'lower_body') {
       const leftHip = landmarks[23];
@@ -104,9 +113,11 @@ export function ClothingRenderer({ garment, poseResults }: ClothingRendererProps
            bottomY = (leftKnee.y + rightKnee.y) / 2;
         }
 
-        centerX = (leftHip.x + rightHip.x) / 2;
-        centerY = ((leftHip.y + rightHip.y) / 2 + bottomY) / 2; // Midpoint between hips and knees
-        centerZ = (leftHip.z + rightHip.z) / 2;
+        targetPos.current.set(
+          ((leftHip.x + rightHip.x) / 2 - 0.5) * 5,
+          -(((leftHip.y + rightHip.y) / 2 + bottomY) / 2 - 0.5) * 5,
+          -((leftHip.z + rightHip.z) / 2) * 5
+        );
 
         targetAngle = Math.atan2(rightHip.y - leftHip.y, rightHip.x - leftHip.x);
         
@@ -115,46 +126,30 @@ export function ClothingRenderer({ garment, poseResults }: ClothingRendererProps
         const hipWidth = Math.sqrt(dx * dx + dy * dy);
         
         baseScale = hipWidth * 7;
-      }
-    }
 
-    if (canTrack) {
-      // Body Center based on torso
-      const leftShoulder = landmarks[11];
-      const rightShoulder = landmarks[12];
-      const leftHip = landmarks[23];
-      const rightHip = landmarks[24];
-
-      const avgX = (leftShoulder.x + rightShoulder.x + leftHip.x + rightHip.x) / 4;
-      const avgY = (leftShoulder.y + rightShoulder.y + leftHip.y + rightHip.y) / 4;
-      const avgZ = (leftShoulder.z + rightShoulder.z + leftHip.z + rightHip.z) / 4;
-
-      // Convert normalized MediaPipe coordinates (0 to 1) to Three.js coordinates
-      const targetPos = new THREE.Vector3((avgX - 0.5) * 5, -(avgY - 0.5) * 5, -avgZ * 5);
-      
-      // Precision anchoring based on attachment type
-      if (garment.attachmentType === 'upper_body') {
-        const torsoCenter = new THREE.Vector3(
-          ((leftShoulder.x + rightShoulder.x) / 2 - 0.5) * 5,
-          -((leftShoulder.y + rightShoulder.y + leftHip.y + rightHip.y) / 4 - 0.5) * 5,
-          -((leftShoulder.z + rightShoulder.z) / 2) * 5
-        );
-        targetPos.copy(torsoCenter);
-      } else if (garment.attachmentType === 'lower_body') {
-        const hipCenter = new THREE.Vector3(
+        // Refined Hip center anchoring
+        targetPos.current.set(
           ((leftHip.x + rightHip.x) / 2 - 0.5) * 5,
           -((leftHip.y + rightHip.y) / 2 - 0.5) * 5,
           -((leftHip.z + rightHip.z) / 2) * 5
         );
-        targetPos.copy(hipCenter);
       }
+    }
 
-      const movementDelta = targetPos.clone().sub(previousCenter.current);
-      previousCenter.current.copy(targetPos);
+    if (canTrack) {
+      // Calculate movement delta using pre-allocated objects
+      movementDelta.current.copy(targetPos.current).sub(previousCenter.current);
 
       // Jitter Compensation: Only move if delta is significant or use strong lerp
-      const lerpFactor = movementDelta.length() > 0.05 ? 0.3 : 0.15;
-      meshRef.current.position.lerp(targetPos.add(new THREE.Vector3(...garment.positionOffset)), lerpFactor);
+      const lerpFactor = movementDelta.current.length() > 0.05 ? 0.3 : 0.15;
+
+      // Update position with offset
+      offsetVector.current.fromArray(garment.positionOffset);
+      targetPos.current.add(offsetVector.current);
+      meshRef.current.position.lerp(targetPos.current, lerpFactor);
+
+      // Update previous center for next frame
+      previousCenter.current.copy(targetPos.current).sub(offsetVector.current);
       
       // Precision Rotation
       meshRef.current.rotation.z = THREE.MathUtils.lerp(meshRef.current.rotation.z, -targetAngle, 0.2);
@@ -172,7 +167,7 @@ export function ClothingRenderer({ garment, poseResults }: ClothingRendererProps
         if ((child as THREE.Mesh).isMesh) {
           const mesh = child as THREE.Mesh;
           if (mesh.geometry) {
-            physicsEngine.current.updateVertices(mesh.geometry, movementDelta, delta);
+            physicsEngine.current.updateVertices(mesh.geometry, movementDelta.current, delta);
           }
         }
       });
@@ -191,4 +186,3 @@ export function ClothingRenderer({ garment, poseResults }: ClothingRendererProps
     </group>
   );
 }
-
