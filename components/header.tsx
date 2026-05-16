@@ -1,9 +1,16 @@
+'use client'
+
 import { Moon, Sun, Search, Bell, Sparkles } from 'lucide-react'
 import { useTheme } from 'next-themes'
 import { Button } from '@/components/ui/button'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip'
 
 interface HeaderProps {
   onNavigate?: (view: any) => void
@@ -57,12 +64,34 @@ export function Header({ onNavigate, currentView }: HeaderProps) {
         </div>
 
         <div className="flex items-center gap-4">
-          <Button variant="ghost" size="icon" className="text-slate-400 hover:text-white transition-colors w-10 h-10 rounded-full">
-            <Bell className="h-5 w-5" />
-          </Button>
-          <Button variant="ghost" size="icon" className="text-slate-400 hover:text-white transition-colors w-10 h-10 rounded-full">
-            <Sparkles className="h-5 w-5" />
-          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="text-slate-400 hover:text-white transition-colors w-10 h-10 rounded-full"
+                aria-label="Notifications"
+              >
+                <Bell className="h-5 w-5" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Notifications</TooltipContent>
+          </Tooltip>
+
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="text-slate-400 hover:text-white transition-colors w-10 h-10 rounded-full"
+                aria-label="Style suggestions"
+              >
+                <Sparkles className="h-5 w-5" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Style suggestions</TooltipContent>
+          </Tooltip>
+
           <div className="w-9 h-9 rounded-full border border-primary/40 p-0.5 ml-2">
             <Avatar className="h-full w-full">
               <AvatarImage src="" />
