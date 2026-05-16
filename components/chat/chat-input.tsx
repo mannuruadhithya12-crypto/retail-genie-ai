@@ -6,6 +6,11 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { toast } from 'sonner'
 import Image from 'next/image'
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip'
 
 interface ChatInputProps {
   onSend: (message: string, images?: File[]) => void
@@ -93,14 +98,20 @@ export function ChatInput({ onSend, disabled }: ChatInputProps) {
                 height={80}
                 className="w-20 h-20 object-cover rounded-lg border border-border"
               />
-              <Button
-                size="icon"
-                variant="destructive"
-                className="absolute -top-2 -right-2 h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
-                onClick={() => removeImage(index)}
-              >
-                <X className="h-3 w-3" />
-              </Button>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    size="icon"
+                    variant="destructive"
+                    className="absolute -top-2 -right-2 h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
+                    onClick={() => removeImage(index)}
+                  >
+                    <X className="h-3 w-3" />
+                    <span className="sr-only">Remove image</span>
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Remove image</TooltipContent>
+              </Tooltip>
             </div>
           ))}
         </div>
@@ -117,36 +128,53 @@ export function ChatInput({ onSend, disabled }: ChatInputProps) {
         />
 
         <div className="flex gap-1">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={() => fileInputRef.current?.click()}
-            disabled={disabled}
-            aria-label="Upload image"
-          >
-            <ImageIcon className="h-5 w-5" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={() => fileInputRef.current?.click()}
-            disabled={disabled}
-            aria-label="Take photo"
-          >
-            <Camera className="h-5 w-5" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={handleVoice}
-            disabled={disabled}
-            aria-label="Voice input"
-          >
-            <Mic className="h-5 w-5" />
-          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={disabled}
+                aria-label="Upload image"
+              >
+                <ImageIcon className="h-5 w-5" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Upload image</TooltipContent>
+          </Tooltip>
+
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={disabled}
+                aria-label="Take photo"
+              >
+                <Camera className="h-5 w-5" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Take photo</TooltipContent>
+          </Tooltip>
+
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={handleVoice}
+                disabled={disabled}
+                aria-label="Voice input"
+              >
+                <Mic className="h-5 w-5" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Voice input</TooltipContent>
+          </Tooltip>
         </div>
 
         <Textarea
@@ -160,15 +188,22 @@ export function ChatInput({ onSend, disabled }: ChatInputProps) {
           rows={1}
         />
 
-        <Button
-          onClick={handleSubmit}
-          disabled={disabled || (!message.trim() && images.length === 0)}
-          size="icon"
-          className="h-[52px] w-[52px] shrink-0"
-          aria-label="Send message"
-        >
-          <Send className="h-5 w-5" />
-        </Button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <div className="inline-block">
+              <Button
+                onClick={handleSubmit}
+                disabled={disabled || (!message.trim() && images.length === 0)}
+                size="icon"
+                className="h-[52px] w-[52px] shrink-0"
+                aria-label="Send message"
+              >
+                <Send className="h-5 w-5" />
+              </Button>
+            </div>
+          </TooltipTrigger>
+          <TooltipContent>Send message</TooltipContent>
+        </Tooltip>
       </div>
     </div>
   )
