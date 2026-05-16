@@ -25,79 +25,82 @@ export class ClothPhysicsEngine {
     const dt = Math.min(deltaTime, 0.05);
     
     const positionAttribute = geometry.attributes.position as THREE.BufferAttribute;
+    const positions = positionAttribute.array as Float32Array;
     const count = positionAttribute.count;
 
     if (!this.originalPositions) {
-      this.originalPositions = new Float32Array(positionAttribute.array);
+      this.originalPositions = new Float32Array(positions);
       this.velocities = new Float32Array(count * 3);
     }
 
     this.time += dt;
-    const currentPos = new THREE.Vector3();
-    const restPos = new THREE.Vector3();
+
+    // 1. Pre-calculate constant forces and factors outside the loop (O(1) vs O(N))
+    const invMass = 1 / this.params.mass;
+    const inertiaX = -movementDelta.x * invMass * 1500;
+    const inertiaY = -movementDelta.y * invMass * 1500;
+    const inertiaZ = -movementDelta.z * invMass * 1500;
+    const gravityForceY = -this.params.gravity * 20;
+    const springConstant = this.params.stiffness * 50;
+    const damping = this.params.damping;
+
+    const velocities = this.velocities!;
+    const originalPositions = this.originalPositions!;
 
     for (let i = 0; i < count; i++) {
-      currentPos.fromBufferAttribute(positionAttribute, i);
-      restPos.fromArray(this.originalPositions, i * 3);
+      const i3 = i * 3;
+      const restX = originalPositions[i3];
+      const restY = originalPositions[i3 + 1];
+      const restZ = originalPositions[i3 + 2];
       
       // Calculate how free this vertex is to move. 
       // Vertices near the top (y > 0) are pinned to the body.
-      // We use a non-linear curve for the swing factor so it bends smoothly and naturally.
       let swingFactor = 0;
-      if (restPos.y < 0.2) {
-        swingFactor = Math.pow(Math.abs(restPos.y - 0.2) + 0.1, 1.5) * 0.15;
+      if (restY < 0.2) {
+        swingFactor = Math.pow(Math.abs(restY - 0.2) + 0.1, 1.5) * 0.15;
       }
 
       if (swingFactor > 0) {
-        // 1. External Forces (Movement + Gravity)
-        // Convert instantaneous movement delta into an opposing inertial force
-        const inertiaX = -movementDelta.x * (1 / this.params.mass) * 1500;
-        const inertiaY = -movementDelta.y * (1 / this.params.mass) * 1500;
-        const inertiaZ = -movementDelta.z * (1 / this.params.mass) * 1500;
+        const curX = positions[i3];
+        const curY = positions[i3 + 1];
+        const curZ = positions[i3 + 2];
 
         let windForceX = 0;
         let windForceZ = 0;
 
         if (this.params.wind) {
-          windForceX = Math.sin(this.time * 2 + restPos.y * 5) * 2;
-          windForceZ = Math.cos(this.time * 1.5 + restPos.x * 5) * 2;
+          windForceX = Math.sin(this.time * 2 + restY * 5) * 2;
+          windForceZ = Math.cos(this.time * 1.5 + restX * 5) * 2;
         }
 
-        // Apply forces to velocity
-        this.velocities![i * 3] += (inertiaX + windForceX) * swingFactor * dt;
-        this.velocities![i * 3 + 1] += (inertiaY - this.params.gravity * 20) * swingFactor * dt;
-        this.velocities![i * 3 + 2] += (inertiaZ + windForceZ) * swingFactor * dt;
+        const swingDt = swingFactor * dt;
 
-        // 2. Integration
-        currentPos.x += this.velocities![i * 3] * dt;
-        currentPos.y += this.velocities![i * 3 + 1] * dt;
-        currentPos.z += this.velocities![i * 3 + 2] * dt;
+        // 2. Direct array manipulation (avoids fromBufferAttribute / setXYZ overhead)
+        // Apply External Forces (Inertia + Wind + Gravity)
+        velocities[i3] += (inertiaX + windForceX) * swingDt;
+        velocities[i3 + 1] += (inertiaY + gravityForceY) * swingDt;
+        velocities[i3 + 2] += (inertiaZ + windForceZ) * swingDt;
+
+        // Integration
+        positions[i3] += velocities[i3] * dt;
+        positions[i3 + 1] += velocities[i3 + 1] * dt;
+        positions[i3 + 2] += velocities[i3 + 2] * dt;
 
         // 3. Structural Spring (return to original local position)
-        // This simulates the fabric's internal structure resisting deformation
-        const deltaX = restPos.x - currentPos.x;
-        const deltaY = restPos.y - currentPos.y;
-        const deltaZ = restPos.z - currentPos.z;
+        const springDt = springConstant * dt;
+        velocities[i3] += (restX - positions[i3]) * springDt;
+        velocities[i3 + 1] += (restY - positions[i3 + 1]) * springDt;
+        velocities[i3 + 2] += (restZ - positions[i3 + 2]) * springDt;
 
-        // Spring force (Hooke's law)
-        const springX = deltaX * this.params.stiffness * 50;
-        const springY = deltaY * this.params.stiffness * 50;
-        const springZ = deltaZ * this.params.stiffness * 50;
-
-        this.velocities![i * 3] += springX * dt;
-        this.velocities![i * 3 + 1] += springY * dt;
-        this.velocities![i * 3 + 2] += springZ * dt;
-
-        // 4. Damping (friction/air resistance)
-        this.velocities![i * 3] *= this.params.damping;
-        this.velocities![i * 3 + 1] *= this.params.damping;
-        this.velocities![i * 3 + 2] *= this.params.damping;
-        
-        positionAttribute.setXYZ(i, currentPos.x, currentPos.y, currentPos.z);
+        // 4. Damping
+        velocities[i3] *= damping;
+        velocities[i3 + 1] *= damping;
+        velocities[i3 + 2] *= damping;
       }
     }
     
     positionAttribute.needsUpdate = true;
+    // Note: computeVertexNormals is still expensive but necessary for lighting.
     geometry.computeVertexNormals();
   }
 }
