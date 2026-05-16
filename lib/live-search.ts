@@ -1,6 +1,12 @@
 import axios from 'axios';
 
-const TAVILY_API_KEY = process.env.TAVILY_API_KEY || 'tvly-4E6Z3F19M7L8R5K0N2P4';
+function getTavilyKey() {
+  const key = process.env.TAVILY_API_KEY;
+  if (!key) {
+    throw new Error('TAVILY_API_KEY is not defined');
+  }
+  return key;
+}
 
 export interface LiveProduct {
   id: string;
@@ -69,7 +75,7 @@ export class LiveProductSearch {
       console.log(`[LiveSearch] Searching Tavily for: ${query}`);
 
       const response = await axios.post('https://api.tavily.com/search', {
-        api_key: TAVILY_API_KEY,
+        api_key: getTavilyKey(),
         query: `${query} fashion clothing buy online price`,
         search_depth: 'advanced',
         include_images: true,
